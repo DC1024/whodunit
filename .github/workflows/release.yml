@@ -8,22 +8,31 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   # whodunit only runs on Windows, so only Windows binaries are published.
   # CI still cross-compiles linux/amd64, but that is a test target: it keeps
   # the non-Windows stubs honest, not something a user should download.
   binaries:
     name: Build and attach binaries
+    needs: [ci]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         include:
           - {goos: windows, goarch: amd64, ext: ".exe"}
           - {goos: windows, goarch: arm64, ext: ".exe"}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -70,7 +79,7 @@ jobs:
             "whodunit-${target}.sha256" \
             "whodunit-gui-${target}.sha256"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: whodunit-${{ matrix.goos }}-${{ matrix.goarch }}
           path: |
@@ -81,14 +90,15 @@ jobs:
     name: Create GitHub Release
     needs: binaries
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
       - name: Publish
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             artifacts/*.zip
